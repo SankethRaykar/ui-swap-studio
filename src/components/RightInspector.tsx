@@ -93,7 +93,7 @@ export function RightInspector({
   const formatBytes = (b: number) => `${(b / 1024).toFixed(1)} KB`
 
   return (
-    <aside className="w-[310px] xl:w-[340px] shrink-0 border-l border-[#1F2937] bg-[#111827] flex flex-col h-full overflow-hidden">
+    <aside className="w-[260px] xl:w-[315px] shrink-0 border-l border-[#1F2937] bg-[#111827] flex flex-col h-full overflow-hidden">
       {/* Tabs */}
       <div className="p-2 border-b border-[#1F2937] bg-[#0F1623]">
         <div className="grid grid-cols-3 gap-1 bg-[#0B0F19] p-1 rounded-lg border border-[#1F2937]">

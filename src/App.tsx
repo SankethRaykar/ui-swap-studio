@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import JSZip from 'jszip'
 import { CheckCircle2, AlertTriangle, Info, XCircle } from 'lucide-react'
 import {
+  BUTTON_ASSETS,
+  CARD_ASSETS,
   getButtonById,
   getCardById,
   getFontById,
@@ -172,8 +174,35 @@ export function App() {
 
   const selectedSlot = useMemo(() => {
     if (!selectedSlotId) return null
-    return getSlotInfoById(activePage.html, selectedSlotId)
-  }, [activePage.html, selectedSlotId])
+    const slot = getSlotInfoById(activePage.html, selectedSlotId)
+    if (!slot) return null
+    // Re-derive applied asset metadata from scoped class names if user edited clean HTML in CodeMirror
+    if (!slot.appliedAssetName) {
+      const matchedBtn = [...customPack.buttons, ...BUTTON_ASSETS].find((b) =>
+        slot.classes.includes(b.className),
+      )
+      if (matchedBtn) {
+        return {
+          ...slot,
+          appliedAssetId: matchedBtn.id,
+          appliedAssetName: matchedBtn.name,
+          appliedAssetSource: matchedBtn.source,
+        }
+      }
+      const matchedCard = [...customPack.cards, ...CARD_ASSETS].find((c) =>
+        slot.classes.includes(c.className),
+      )
+      if (matchedCard) {
+        return {
+          ...slot,
+          appliedAssetId: matchedCard.id,
+          appliedAssetName: matchedCard.name,
+          appliedAssetSource: matchedCard.source,
+        }
+      }
+    }
+    return slot
+  }, [activePage.html, selectedSlotId, customPack.buttons, customPack.cards])
 
   const linkedPage = useMemo(() => {
     const href = selectedSlot?.href?.replace(/^\.\//, '').toLowerCase()

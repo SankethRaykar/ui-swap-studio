@@ -144,31 +144,74 @@ export interface IconifyResult {
   iconName: string // e.g. "mdi:home"
   prefix: string // e.g. "mdi"
   shortName: string // e.g. "home"
-  previewUrl: string
+  svg?: string
 }
 
 const iconifySvgCache = new Map<string, string>()
 
+/**
+ * Fetches Iconify icons using batched JSON endpoints (`/{prefix}.json?icons=...`)
+ * to prevent 429 rate-limiting and ORB errors from firing 60 individual SVG requests.
+ */
 export async function searchIconifyIcons(
   query: string,
-  limit = 60,
+  limit = 24,
 ): Promise<IconifyResult[]> {
-  const q = query.trim() || 'arrow'
+  const q = query.trim() || 'star'
   const url = `https://api.iconify.design/search?query=${encodeURIComponent(q)}&limit=${limit}`
   const resp = await fetch(url)
   if (!resp.ok) throw new Error(`Iconify search failed (${resp.status})`)
   const data = (await resp.json()) as { icons?: string[] }
-  const list = Array.isArray(data.icons) ? data.icons : []
-  return list.map((full) => {
+  const list = Array.isArray(data.icons) ? data.icons.slice(0, limit) : []
+
+  // Group missing icons by prefix so each icon set needs only 1 batched JSON call
+  const grouped = new Map<string, string[]>()
+  for (const full of list) {
+    if (iconifySvgCache.has(full)) continue
     const [prefix, shortName] = full.split(':')
-    return {
-      id: `iconify:${full}`,
-      iconName: full,
-      prefix: prefix ?? 'iconify',
-      shortName: shortName ?? full,
-      previewUrl: `https://api.iconify.design/${prefix}/${shortName}.svg?color=%23e2e8f0`,
-    }
-  })
+    if (!prefix || !shortName) continue
+    const arr = grouped.get(prefix) ?? []
+    arr.push(shortName)
+    grouped.set(prefix, arr)
+  }
+
+  await Promise.all(
+    Array.from(grouped.entries()).map(async ([prefix, names]) => {
+      try {
+        const batchUrl = `https://api.iconify.design/${encodeURIComponent(prefix)}.json?icons=${encodeURIComponent(names.join(','))}`
+        const r = await fetch(batchUrl)
+        if (!r.ok) return
+        const payload = (await r.json()) as {
+          width?: number
+          height?: number
+          icons?: Record<string, { body: string; width?: number; height?: number }>
+        }
+        const defaultW = payload.width ?? 24
+        const defaultH = payload.height ?? 24
+        for (const [shortName, iconData] of Object.entries(payload.icons ?? {})) {
+          const w = iconData.width ?? defaultW
+          const h = iconData.height ?? defaultH
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 ${w} ${h}">${iconData.body}</svg>`
+          iconifySvgCache.set(`${prefix}:${shortName}`, svg)
+        }
+      } catch {
+        // Ignore individual set fetch errors gracefully
+      }
+    }),
+  )
+
+  return list
+    .map((full) => {
+      const [prefix, shortName] = full.split(':')
+      return {
+        id: `iconify:${full}`,
+        iconName: full,
+        prefix: prefix ?? 'iconify',
+        shortName: shortName ?? full,
+        svg: iconifySvgCache.get(full),
+      }
+    })
+    .filter((item) => Boolean(item.svg))
 }
 
 export async function fetchIconifyIconAsset(iconFullName: string): Promise<IconAsset | null> {

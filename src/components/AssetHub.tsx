@@ -108,7 +108,7 @@ export function AssetHub({
       setIconifyLoading(true)
       setIconifyError(null)
       try {
-        const results = await searchIconifyIcons(query || 'rocket', 60)
+        const results = await searchIconifyIcons(query || 'star', 24)
         if (!cancelled) setIconifyResults(results)
       } catch {
         if (!cancelled) {
@@ -245,7 +245,7 @@ export function AssetHub({
   ]
 
   return (
-    <aside className="w-[290px] xl:w-[310px] shrink-0 border-r border-[#1F2937] bg-[#111827] flex flex-col h-full overflow-hidden">
+    <aside className="w-[248px] xl:w-[290px] shrink-0 border-r border-[#1F2937] bg-[#111827] flex flex-col h-full overflow-hidden">
       {/* Header */}
       <div className="px-3 pt-3 pb-2 border-b border-[#1F2937]">
         <div className="flex items-center justify-between mb-2">
@@ -597,11 +597,9 @@ export function AssetHub({
                           : 'border-[#1F2937] hover:border-indigo-500/60'
                       }`}
                     >
-                      <img
-                        src={item.previewUrl}
-                        alt={item.shortName}
-                        className="w-5 h-5 pointer-events-none"
-                        loading="lazy"
+                      <span
+                        className="w-5 h-5 flex items-center justify-center text-slate-200 pointer-events-none"
+                        dangerouslySetInnerHTML={{ __html: item.svg ?? '' }}
                       />
                       <span className="text-[9px] font-medium text-slate-400 truncate max-w-full">
                         {item.shortName}

@@ -86,7 +86,7 @@ export function TopToolbar({
 
         {/* Page Tabs (scrollable) + Pinned Import button */}
         <div className="flex items-center gap-1 min-w-0">
-          <div className="flex items-center gap-0.5 overflow-x-auto max-w-[200px] lg:max-w-[250px] xl:max-w-[330px] py-1">
+          <div className="flex items-center gap-0.5 overflow-x-auto max-w-[180px] lg:max-w-[260px] xl:max-w-[350px] py-1">
             {pages.map((page) => {
               const isActive = page.id === activePage.id
               return (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MousePointer2, Play, Zap } from 'lucide-react'
+import { ExternalLink, MousePointer2, Play, Zap } from 'lucide-react'
 import type { DragAsset, OutputMode, SlotKind, ViewportPreset } from '../types'
 
 export interface CanvasPageLink {
@@ -455,6 +455,16 @@ export function LiveCanvas({
 
   const showThemeDropRing = isThemeDraggingOver && activeDragAsset?.type === 'theme'
 
+  const handleOpenStandaloneTab = () => {
+    const clean = html
+      .replace(/<style[^>]*id=["']studio-overlay-styles["'][^>]*>[\s\S]*?<\/style>/gi, '')
+      .replace(/\sdata-uis-[a-z-]+="[^"]*"/gi, '')
+    const blob = new Blob([clean], { type: 'text/html;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    window.open(url, '_blank', 'noopener,noreferrer')
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+  }
+
   return (
     <section
       ref={stageRef}
@@ -465,8 +475,17 @@ export function LiveCanvas({
         <div className="mb-3 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-medium flex items-center gap-2 shrink-0">
           <Zap className="w-3.5 h-3.5" />
           <span>
-            Previewing transpiled <strong>Legacy / Flash HTML</strong> — inline styles only, modern CSS stripped. Switch to Modern HTML to drag &amp; swap.
+            Previewing transpiled <strong>Legacy / Flash HTML</strong> — inline styles only, modern CSS stripped.
           </span>
+          <button
+            type="button"
+            onClick={handleOpenStandaloneTab}
+            className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-[10px] font-semibold text-amber-200 transition-colors"
+            title="Open clean standalone Legacy HTML preview in a new browser tab"
+          >
+            <ExternalLink className="w-2.5 h-2.5" />
+            <span>Open Tab</span>
+          </button>
         </div>
       ) : activeDragAsset ? (
         <div className="mb-3 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center gap-2 shrink-0">
@@ -521,6 +540,15 @@ export function LiveCanvas({
             >
               <Play className="w-2.5 h-2.5" />
               <span>Test Links</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenStandaloneTab}
+              title="Open standalone preview in a new browser tab"
+              aria-label="Open standalone preview in a new tab"
+              className="px-1.5 py-0.5 rounded text-[10px] text-slate-400 hover:text-white hover:bg-[#1F2937] transition-colors"
+            >
+              <ExternalLink className="w-2.5 h-2.5" />
             </button>
           </div>
         </div>

@@ -175,6 +175,13 @@ export function App() {
     return getSlotInfoById(activePage.html, selectedSlotId)
   }, [activePage.html, selectedSlotId])
 
+  const linkedPage = useMemo(() => {
+    const href = selectedSlot?.href?.replace(/^\.\//, '').toLowerCase()
+    if (!href) return null
+    const found = pages.find((p) => p.filename.toLowerCase() === href)
+    return found ? { id: found.id, filename: found.filename, title: found.title } : null
+  }, [selectedSlot?.href, pages])
+
   const modernExportHtml = useMemo(
     () => formatHtml(cleanHtmlForExport(activePage.html)),
     [activePage.html],
@@ -642,11 +649,17 @@ export function App() {
                 viewport={viewport}
                 selectedSlotId={selectedSlotId}
                 activeDragAsset={activeDragAsset}
+                pages={pages.map((p) => ({ id: p.id, filename: p.filename, title: p.title }))}
                 onSelectSlot={handleSelectSlotWithAutoTab}
                 onDropAssetOnSlot={(asset, slotId) => {
                   setActiveDragAsset(null)
                   applyAssetToCanvas(asset, slotId, 'page')
                 }}
+                onNavigatePage={(pageId) => {
+                  setActivePageId(pageId)
+                  setSelectedSlotId(null)
+                }}
+                onPreviewNotice={(msg) => pushToast('info', msg)}
               />
             </div>
           )}
@@ -694,11 +707,16 @@ export function App() {
           activeTab={rightTab}
           onChangeTab={setRightTab}
           selectedSlot={selectedSlot}
+          linkedPage={linkedPage}
           mode={mode}
           reviewReport={reviewReport}
           transpileReport={transpileReport}
           onEditSlot={handleEditSlot}
           onResetSlot={handleResetSlot}
+          onNavigatePage={(pageId) => {
+            setActivePageId(pageId)
+            setSelectedSlotId(null)
+          }}
           onRunReview={() =>
             pushToast('info', `Re-audited ${activePage.filename}: ${reviewReport.score}% score.`)
           }

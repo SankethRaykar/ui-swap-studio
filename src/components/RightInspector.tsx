@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   AlertTriangle,
+  ArrowUpRight,
   CheckCircle2,
   Code2,
   RefreshCw,
@@ -29,11 +30,13 @@ interface RightInspectorProps {
   activeTab: RightTab
   onChangeTab: (tab: RightTab) => void
   selectedSlot: SlotInfo | null
+  linkedPage?: { id: string; filename: string; title: string } | null
   mode: OutputMode
   reviewReport: ReviewReport
   transpileReport: TranspileReport
   onEditSlot: (slotId: string, edits: SlotInlineEdits) => void
   onResetSlot: (slotId: string) => void
+  onNavigatePage: (pageId: string) => void
   onRunReview: () => void
   onAutoFix: () => void
   onOpenDiff: () => void
@@ -53,11 +56,13 @@ export function RightInspector({
   activeTab,
   onChangeTab,
   selectedSlot,
+  linkedPage,
   mode,
   reviewReport,
   transpileReport,
   onEditSlot,
   onResetSlot,
+  onNavigatePage,
   onRunReview,
   onAutoFix,
   onOpenDiff,
@@ -138,8 +143,10 @@ export function RightInspector({
               <SlotEditorForm
                 key={`${selectedSlot.slotId}:${selectedSlot.text}:${selectedSlot.borderRadius ?? ''}:${selectedSlot.padding ?? ''}:${selectedSlot.ariaLabel ?? ''}`}
                 slot={selectedSlot}
+                linkedPage={linkedPage}
                 onEditSlot={onEditSlot}
                 onResetSlot={onResetSlot}
+                onNavigatePage={onNavigatePage}
               />
             )}
           </>
@@ -407,12 +414,16 @@ export function RightInspector({
 
 function SlotEditorForm({
   slot,
+  linkedPage,
   onEditSlot,
   onResetSlot,
+  onNavigatePage,
 }: {
   slot: SlotInfo
+  linkedPage?: { id: string; filename: string; title: string } | null
   onEditSlot: (slotId: string, edits: SlotInlineEdits) => void
   onResetSlot: (slotId: string) => void
+  onNavigatePage: (pageId: string) => void
 }) {
   const [draftText, setDraftText] = useState(slot.text)
   const [draftRadius, setDraftRadius] = useState(slot.borderRadius ?? '')
@@ -449,6 +460,17 @@ function SlotEditorForm({
           <div className="text-[11px] text-slate-500 mt-1">
             Original template element · Drag any asset from Hub to swap.
           </div>
+        )}
+
+        {linkedPage && (
+          <button
+            type="button"
+            onClick={() => onNavigatePage(linkedPage.id)}
+            className="w-full mt-2.5 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-indigo-600/20 hover:bg-indigo-600 border border-indigo-500/40 text-indigo-200 hover:text-white text-[11px] font-semibold transition-colors"
+          >
+            <span>Open linked page: {linkedPage.title}</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
         )}
       </div>
 

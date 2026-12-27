@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { MousePointer2, Zap } from 'lucide-react'
+import { MousePointer2, Play, Zap } from 'lucide-react'
 import type { DragAsset, OutputMode, SlotKind, ViewportPreset } from '../types'
+
+export interface CanvasPageLink {
+  id: string
+  filename: string
+  title: string
+}
 
 interface LiveCanvasProps {
   html: string
@@ -8,8 +14,11 @@ interface LiveCanvasProps {
   viewport: ViewportPreset
   selectedSlotId: string | null
   activeDragAsset: DragAsset | null
+  pages: CanvasPageLink[]
   onSelectSlot: (slotId: string | null) => void
   onDropAssetOnSlot: (asset: DragAsset, slotId: string | null) => void
+  onNavigatePage: (pageId: string) => void
+  onPreviewNotice: (message: string) => void
 }
 
 interface HoverBadge {
@@ -105,28 +114,52 @@ export function LiveCanvas({
   viewport,
   selectedSlotId,
   activeDragAsset,
+  pages,
   onSelectSlot,
   onDropAssetOnSlot,
+  onNavigatePage,
+  onPreviewNotice,
 }: LiveCanvasProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const [hoverBadge, setHoverBadge] = useState<HoverBadge | null>(null)
   const [isThemeDraggingOver, setIsThemeDraggingOver] = useState(false)
+  const [interactionMode, setInteractionMode] = useState<'edit' | 'interact'>('edit')
+
+  const isInteractActive = mode === 'legacy' || interactionMode === 'interact'
 
   // Keep latest callbacks/props in refs so iframe event listeners stay accurate
   const dragAssetRef = useRef<DragAsset | null>(activeDragAsset)
   const onSelectRef = useRef(onSelectSlot)
   const onDropRef = useRef(onDropAssetOnSlot)
+  const onNavigateRef = useRef(onNavigatePage)
+  const onNoticeRef = useRef(onPreviewNotice)
+  const pagesRef = useRef(pages)
   const selectedRef = useRef(selectedSlotId)
   const modeRef = useRef(mode)
+  const interactRef = useRef(isInteractActive)
 
   useEffect(() => {
     dragAssetRef.current = activeDragAsset
     onSelectRef.current = onSelectSlot
     onDropRef.current = onDropAssetOnSlot
+    onNavigateRef.current = onNavigatePage
+    onNoticeRef.current = onPreviewNotice
+    pagesRef.current = pages
     selectedRef.current = selectedSlotId
     modeRef.current = mode
-  }, [activeDragAsset, onSelectSlot, onDropAssetOnSlot, selectedSlotId, mode])
+    interactRef.current = isInteractActive
+  }, [
+    activeDragAsset,
+    onSelectSlot,
+    onDropAssetOnSlot,
+    onNavigatePage,
+    onPreviewNotice,
+    pages,
+    selectedSlotId,
+    mode,
+    isInteractActive,
+  ])
 
   // Write HTML cleanly into iframe and attach interactive DOM listeners
   useEffect(() => {
@@ -197,7 +230,7 @@ export function LiveCanvas({
       }
 
       const handleMouseMove = (e: MouseEvent) => {
-        if (modeRef.current !== 'modern') {
+        if (modeRef.current !== 'modern' || interactRef.current) {
           setHoverBadge(null)
           return
         }
@@ -227,6 +260,62 @@ export function LiveCanvas({
       }
 
       const handleClick = (e: MouseEvent) => {
+        const el = asElement(e.target)
+
+        // In Interact mode (or Legacy preview), execute real in-studio link & button navigation safely (no 404s!)
+        if (interactRef.current) {
+          const anchor = el?.closest('a[href]') as HTMLAnchorElement | null
+          if (anchor) {
+            const href = (anchor.getAttribute('href') ?? '').trim()
+            if (href.startsWith('#')) {
+              const targetId = href.slice(1)
+              const targetEl = targetId ? doc.getElementById(targetId) : null
+              if (targetEl) {
+                e.preventDefault()
+                targetEl.scrollIntoView({ behavior: 'smooth' })
+              } else {
+                e.preventDefault()
+                onNoticeRef.current(`Anchor "${href}" clicked (preview mode).`)
+              }
+              return
+            }
+            if (/^mailto:/i.test(href) || /^https?:\/\//i.test(href)) {
+              e.preventDefault()
+              onNoticeRef.current(`External link blocked in sandbox preview: ${href}`)
+              return
+            }
+            // Check if href matches one of the pages in the studio (e.g. login.html, dashboard.html, index.html)
+            const normalizedHref = href.replace(/^\.\//, '').toLowerCase()
+            const matched = pagesRef.current.find(
+              (p) => p.filename.toLowerCase() === normalizedHref,
+            )
+            e.preventDefault()
+            if (matched) {
+              onNavigateRef.current(matched.id)
+              onNoticeRef.current(`Navigated to ${matched.title} (${matched.filename}).`)
+            } else {
+              onNoticeRef.current(`Page "${href}" isn't imported yet — use + Import to add it.`)
+            }
+            return
+          }
+
+          const btn = el?.closest('button') as HTMLButtonElement | null
+          if (btn && btn.type !== 'submit') {
+            e.preventDefault()
+            const label = (btn.textContent ?? '').replace(/\s+/g, ' ').trim() || btn.getAttribute('aria-label') || 'button'
+            onNoticeRef.current(`Preview action: clicked "${label}".`)
+          } else if (btn && btn.type === 'submit' && btn.closest('form')) {
+            const form = btn.closest('form') as HTMLFormElement
+            if (typeof form.checkValidity === 'function' && !form.checkValidity()) {
+              return // Let native HTML5 validation message show
+            }
+            e.preventDefault()
+            e.stopPropagation()
+            handleFormSubmit(form)
+          }
+          return
+        }
+
         if (modeRef.current !== 'modern') return
         const slot = findSlot(e.target)
         if (slot) {
@@ -235,12 +324,39 @@ export function LiveCanvas({
           onSelectRef.current(slot.getAttribute('data-uis-slot-id'))
         } else {
           // Allow clicking empty canvas area to clear selection
-          const link = asElement(e.target)?.closest('a, button')
+          const link = el?.closest('a, button')
           if (link) {
             e.preventDefault()
           }
           onSelectRef.current(null)
         }
+      }
+
+      const handleFormSubmit = (form: HTMLFormElement | null) => {
+        const emailInput = form?.querySelector('input[type="email"]') as HTMLInputElement | null
+        const action = form?.getAttribute('action') || ''
+        if (action.includes('login')) {
+          const dash = pagesRef.current.find((p) => p.filename.toLowerCase().includes('dashboard'))
+          onNoticeRef.current(
+            `Signed in${emailInput?.value ? ` as ${emailInput.value}` : ''} (demo preview) — opened Dashboard.`,
+          )
+          if (dash) {
+            onNavigateRef.current(dash.id)
+          }
+          return
+        }
+        if (emailInput?.value) {
+          onNoticeRef.current(`Demo form submitted (${action || 'preview'}): ${emailInput.value} — no real network request sent.`)
+        } else {
+          onNoticeRef.current(`Demo form submitted (${action || 'preview'}) — intercepted cleanly in preview.`)
+        }
+      }
+
+      const handleSubmit = (e: Event) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const form = asElement(e.target)?.closest('form') as HTMLFormElement | null
+        handleFormSubmit(form)
       }
 
       const handleDragOver = (e: DragEvent) => {
@@ -310,6 +426,7 @@ export function LiveCanvas({
       doc.addEventListener('mousemove', handleMouseMove)
       doc.addEventListener('mouseleave', handleMouseLeave)
       doc.addEventListener('click', handleClick, true)
+      doc.addEventListener('submit', handleSubmit, true)
       doc.addEventListener('dragover', handleDragOver)
       doc.addEventListener('dragleave', handleDragLeave)
       doc.addEventListener('drop', handleDrop)
@@ -328,11 +445,13 @@ export function LiveCanvas({
       styleEl.id = 'studio-overlay-styles'
       doc.head?.appendChild(styleEl)
     }
-    styleEl.textContent = buildOverlayCss(selectedSlotId, activeDragAsset)
+    styleEl.textContent = isInteractActive
+      ? `::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track { background: rgba(15,23,42,0.4); } ::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.45); border-radius: 9999px; }`
+      : buildOverlayCss(selectedSlotId, activeDragAsset)
     if (!activeDragAsset) {
       doc.querySelectorAll('.uis-drop-hover').forEach((n) => n.classList.remove('uis-drop-hover'))
     }
-  }, [selectedSlotId, activeDragAsset, mode])
+  }, [selectedSlotId, activeDragAsset, mode, isInteractActive])
 
   const showThemeDropRing = isThemeDraggingOver && activeDragAsset?.type === 'theme'
 
@@ -361,10 +480,49 @@ export function LiveCanvas({
           </span>
         </div>
       ) : (
-        <div className="mb-2 text-[11px] text-slate-500 flex items-center gap-2 shrink-0">
-          <span>Live Sandbox Preview · {viewport.toUpperCase()}</span>
-          <span className="text-slate-700">•</span>
-          <span>Hover slots to inspect · Drag assets from Asset Hub</span>
+        <div className="mb-2 w-full flex items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0 px-0.5">
+          <div className="flex items-center gap-2 truncate">
+            <span>{isInteractActive ? 'Interactive Preview' : 'Edit Canvas'} · {viewport.toUpperCase()}</span>
+            <span className="text-slate-700 hidden sm:inline">•</span>
+            <span className="hidden sm:inline truncate">
+              {isInteractActive
+                ? 'Click Sign In, links, or forms to test multi-page flow'
+                : 'Click slots to swap · Drag assets from Hub'}
+            </span>
+          </div>
+          <div
+            className="flex items-center bg-[#0F1623] border border-[#1F2937] rounded-md p-0.5 shrink-0"
+            role="group"
+            aria-label="Canvas interaction mode"
+          >
+            <button
+              type="button"
+              onClick={() => setInteractionMode('edit')}
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-colors ${
+                interactionMode === 'edit'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <MousePointer2 className="w-2.5 h-2.5" />
+              <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setInteractionMode('interact')
+                onSelectSlot(null)
+              }}
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-colors ${
+                interactionMode === 'interact'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Play className="w-2.5 h-2.5" />
+              <span>Test Links</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -387,14 +545,14 @@ export function LiveCanvas({
           <iframe
             ref={iframeRef}
             title="Live HTML Preview Canvas"
-            sandbox="allow-same-origin allow-scripts"
+            sandbox="allow-same-origin allow-scripts allow-forms"
             className="w-full h-full border-0 bg-white"
           />
         </div>
       </div>
 
       {/* Floating Slot Hover Badge (rendered in parent UI so never exported!) */}
-      {hoverBadge && mode === 'modern' && !activeDragAsset && (
+      {hoverBadge && mode === 'modern' && !isInteractActive && !activeDragAsset && (
         <div
           className="pointer-events-none absolute z-30 px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-semibold shadow-lg tracking-wide whitespace-nowrap"
           style={{ top: hoverBadge.top, left: hoverBadge.left }}
